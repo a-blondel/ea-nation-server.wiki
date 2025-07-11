@@ -1,1 +1,1 @@
-[Developer's documentation](https://github.com/a-blondel/ea-nation-server/wiki/Documentation)
+# [Developer's documentation](https://github.com/a-blondel/ea-nation-server/wiki/Documentation)
