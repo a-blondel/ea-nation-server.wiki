@@ -1,1 +1,1 @@
-Welcome to the ea-nation-server wiki!
+[Developer's documentation](https://github.com/a-blondel/ea-nation-server/wiki/Documentation)
