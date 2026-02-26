@@ -147,7 +147,7 @@ Before running the server, you need to know some environment variables:
 | LOGS                 | No       | -                | Log directory                                                |
 | SERVER_PORT          | No       | 8080             | Local HTTP port (Spring API)                                 |
 | HTTP_PORT            | No       | 80               | Exposed HTTP port (reverse proxy/tunnel)                     |
-| DNS_NAME             | No       | http://localhost | DNS name used for API and links                              |
+| CONTENT_URL          | No       | http://localhost | URL of EA content server (ToS, news, ...)                    |
 | SSL_DEBUG_ENABLED    | No       | false            | Enable SSL debug logging                                     |
 | MAIL_HOST            | No       | smtp.gmail.com   | SMTP host for sending emails                                 |
 | MAIL_PORT            | No       | 587              | SMTP port                                                    |
