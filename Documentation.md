@@ -21,8 +21,16 @@ option if you redirect `naswii.nintendowifi.net` traffic (next chapter).
 
 - 2/ PS2 - DNAS  
 
-TODO
+All PS2 games requires DNAS to connect, but DNAS servers have been shut down.  
 
+To bypass DNAS, you can either:
+- Use provided [pnach patches](https://github.com/a-blondel/ea-nation-patches/tree/main/PS2/pnach)
+- Use provided [Xdelta patches](https://github.com/a-blondel/ea-nation-patches/tree/main/PS2/Xdelta)
+- Use [DNAS Patcher](https://www.psx-place.com/threads/dnas-net-patcher.22813/)
+
+To enable cheats in PCSX2:
+- Put the patches in the `cheats` folder at the root of `pcsx2` location
+- Enable cheats in pcsx2 (`Settings > Emulation` and tick `Enable Cheats` in the `System Settings` section)
 
 ### 3/ Hosts file or DNS
 
