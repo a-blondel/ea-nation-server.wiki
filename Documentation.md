@@ -1,4 +1,8 @@
-## Development requirements
+## Development requirements - Game server
+
+### SSLv2 games
+
+**FIFA WC 06, Fight Night Round 3, NFS MW 2005/5-1-0 and NBA Live 06 requires to run the [SSLv2 stunnel](https://github.com/a-blondel/ea-sslv2-stunnel) to connect, as SSLv2 isn't supported by this server**
 
 ### Platform patches
 
@@ -316,3 +320,34 @@ Please refer to [mohh-master-server's wiki](https://github.com/a-blondel/mohh-ma
 ## Game specific knowledge
 
 [MoHH's dedicated server documentation](https://github.com/a-blondel/mohh-master-server/wiki/3-%E2%80%90-UHS)
+
+
+## Development requirements - Discord bot
+
+### Run
+
+In IntelliJ IDEA, create a new `Application` run configuration.
+
+To start with the `dev` profile (containing database samples), use the following command line argument:
+
+```
+-Dspring.profiles.active=dev
+```
+
+For the Discord bot to work, you need to define the appropriate environment variables :
+
+- `DNS_NAME` : the DNS name of the server
+- `DISCORD_TOKEN` : the token of the Discord bot
+
+Otherwise, comment out the `DiscordBotService` methods.
+
+If you don't want to use the `dev` profile, you have to define the following environment variables :
+
+- `DB_URL` : the URL of the database
+- `DB_USERNAME` : the username of the database
+- `DB_PASSWORD` : the password of the database
+
+But this requires to run an [EA Nation Server](https://github.com/a-blondel/ea-nation-server) database locally.
+
+The default scoreboard image is generated in the `report` directory. You can change the path using the `REPORTS_PATH`
+environment variable.  
