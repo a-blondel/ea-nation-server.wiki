@@ -140,10 +140,27 @@ aaaa:aaaa
 
 ### 1. Build the project
 
-Run the following command :  
-`mvn clean package`
+**From the repository root**, run one of the following commands:
 
-This will download dependencies, build the project and create a jar file in the `target` folder.
+**Build all modules** (core + gameserver + bot):
+```bash
+mvn clean package
+```
+
+**Build gameserver only** (+ core dependency):
+```bash
+mvn clean package -pl gameserver -am -DskipTests
+```
+
+**Build bot only** (+ core dependency):
+```bash
+mvn clean package -pl bot -am -DskipTests
+```
+
+This will download dependencies, build the selected module(s), and create JAR files:
+- `core/target/ea-nation-core-*.jar` (library, not executable)
+- `gameserver/target/gameserver-*.jar` (executable Spring Boot JAR)
+- `bot/target/ea-nation-bot-*.jar` (executable Spring Boot JAR)
 
 ### 2. Run the server
 
@@ -180,8 +197,10 @@ Before running the server, you need to know some environment variables:
 Create a new Application config in Intellij and set the following entry-point (main class) :
 
 ```
-com.ea.ServerApp
+eu.eahub.ServerApp
 ```
+
+**Working directory**: Set to `gameserver` module directory.  
 
 Define the environment variables matching your needs, mostly for the database if you don't use the `dev` profile, e.g. :
 
@@ -191,18 +210,30 @@ TCP_HOST_IP=127.0.0.1;TCP_DEBUG_ENABLED=true;DB_URL=jdbc:postgresql://localhost:
 
 ### 2.b Start as a standalone jar
 
-After a successful build, get into the target folder and execute one the following commands:
+After a successful build, navigate to the module's target folder and execute the appropriate command:
 
+**Gameserver**:
+```bash
+cd gameserver/target
+java -DTCP_HOST_IP=127.0.0.1 -DDB_URL=jdbc:postgresql://localhost:5432/ea-nation_db -DDB_USERNAME=user -DDB_PASSWORD=password -jar gameserver-*.jar
 ```
-java -DTCP_HOST_IP=127.0.0.1 -DDB_URL=jdbc:postgresql://localhost:5432/ea-nation_db -DDB_USERNAME=user -DDB_PASSWORD=password -jar ea-nation-server-*.jar
+
+**Bot**:
+```bash
+cd bot/target
+java -DDB_URL=jdbc:postgresql://localhost:5432/ea-nation_db -DDB_USERNAME=user -DDB_PASSWORD=password -DDNS_NAME=example.com -DDISCORD_TOKEN=your_token -jar ea-nation-bot-*.jar
 ```
 
 ### 2.c Start with Docker
 
-Create the image
+**Build images** (from repository root):
 
-```
-docker build --tag ea-nation-server:latest .
+```bash
+# Gameserver
+docker build -f gameserver/Dockerfile -t ea-nation-gameserver:latest .
+
+# Bot
+docker build -f bot/Dockerfile -t ea-nation-bot:latest .
 ```
 
 You need to start a postgres container after creating a network.  
@@ -226,36 +257,173 @@ docker run -d --restart=unless-stopped --network mohh-network \
 postgres:latest
 ```
 
-Then, you can start the server using the network :
+Then, you can start the gameserver and bot containers using the network:
 
-```
-docker run -d --name ea-nation-server --rm -it \
-  -p 8080:8080 \
+**Gameserver**:
+```bash
+docker run -d --name ea-nation-gameserver --rm -it \
+  -p 8080:8080 -p 80:80 -p 5000:5000 \
   -p 11180:11180 -p 11181:11181 -p 11190:11190 -p 11191:11191 \
   -p 21180:21180 -p 21181:21181 -p 21190:21190 -p 21191:21191 \
   -p 21170:21170 -p 21171:21171 -p 21120:21120 -p 21121:21121 \
   -e "LOGS=./logs" -e "TCP_HOST_IP=127.0.0.1" \
   -e "DB_URL=jdbc:postgresql://postgres:5432/ea-nation_db" \
   -e "DB_USERNAME=user" -e "DB_PASSWORD=password" \
+  -e "CONTENT_URL=http://example.com" \
   --network mohh-network \
-  ea-nation-server:latest
+  ea-nation-gameserver:latest
 ```
 
-Here is how to open a bash in the container so you can check the logs or run commands :
-
+**Bot**:
+```bash
+docker run -d --name ea-nation-bot --rm -it \
+  -e "DB_URL=jdbc:postgresql://postgres:5432/ea-nation_db" \
+  -e "DB_USERNAME=user" -e "DB_PASSWORD=password" \
+  -e "DNS_NAME=example.com" \
+  -e "DISCORD_TOKEN=your_token" \
+  -e "ENABLE_BOT_ACTIVITY=true" \
+  -e "ENABLE_EVENTS=true" \
+  --network mohh-network \
+  ea-nation-bot:latest
 ```
+
+Here is how to open a bash in the containers so you can check the logs or run commands:
+
+```bash
 docker container ls
-docker exec -it ea-nation-server bash
+docker exec -it ea-nation-gameserver bash
+docker exec -it ea-nation-bot bash
 ```
 
 ## Project architecture
-TODO (structure, common methods, ...)
+
+The project is organized as a **Maven multi-module mono-repo** with three modules:
+
+### Module Structure
+
+```
+ea-nation-server/
+├── pom.xml                    # Parent POM (aggregator + dependency management)
+├── core/                      # Shared library module
+│   ├── pom.xml
+│   └── src/main/java/eu/eahub/
+│       ├── entities/          # JPA entities (core, social, stats)
+│       ├── repositories/      # Spring Data JPA repositories
+│       └── enums/             # Game-specific enums (maps, modes, ranks)
+├── gameserver/                # Game master server (TCP/SSL + REST)
+│   ├── pom.xml
+│   ├── Dockerfile
+│   └── src/main/
+│       ├── java/eu/eahub/
+│       │   ├── ServerApp.java       # Main class
+│       │   ├── config/              # Game server & SSL config
+│       │   ├── dirtysdk/            # EA DirtySdk protocol handlers
+│       │   ├── services/            # Business logic (account, game, stats, social)
+│       │   ├── steps/               # TCP packet processing pipeline
+│       │   └── ws/                  # REST API controllers
+│       └── resources/
+│           ├── application.yml      # Game server configuration
+│           └── db/changelog/        # Liquibase migrations (core/social/stats schemas)
+└── bot/                       # Discord bot
+    ├── pom.xml
+    ├── Dockerfile
+    └── src/main/
+        ├── java/eu/eahub/
+        │   ├── DiscordBotApp.java   # Main class
+        │   ├── discord/             # Discord entities & repositories
+        │   ├── listeners/           # Discord event listeners
+        │   └── services/            # Bot services (polling, scoreboard, status)
+        └── resources/
+            ├── application.yml      # Bot configuration
+            └── db/changelog/        # Liquibase migrations (discord schema)
+```
+
+### Module Responsibilities
+
+#### **core** - Shared Data Layer
+- **Purpose**: Shared library providing JPA entities, repositories, and enums
+- **Package**: `eu.eahub.entities`, `eu.eahub.repositories`, `eu.eahub.enums`
+- **Dependencies**: Spring Boot Data JPA, PostgreSQL, H2, Liquibase, Lombok
+- **Schemas**: Defines entities for `core`, `social`, and `stats` schemas
+- **Note**: Not executable - consumed as a dependency by gameserver and bot
+
+#### **gameserver** - Game Master Server
+- **Purpose**: Handles legacy EA game client connections via TCP/SSL sockets + provides REST APIs
+- **Package**: `eu.eahub` (various sub-packages)
+- **Main Class**: `eu.eahub.ServerApp`
+- **Key Features**:
+  - Multi-protocol socket server (SSL/TLS 1.2, SSLv3 with legacy ciphers)
+  - DirtySdk protocol implementation (EA's proprietary game SDK)
+  - Buddy server (EA Messenger)
+  - HTTP tunnel for Nintendo WFC and EA ToS content
+  - Account management, persona handling, game session tracking
+  - Stats tracking for multiple game franchises (MoHH, FIFA, NFS, NHL, etc.)
+  - Social features (friends, messages, feedback)
+  - REST API for web interface
+- **Database**: Manages `core`, `social`, and `stats` schemas via Liquibase
+- **Ports**: Configurable per-game TCP/SSL ports (50+ games supported)
+
+#### **bot** - Discord Bot
+- **Purpose**: Discord integration for community engagement and game activity monitoring
+- **Package**: `eu.eahub` (with discord-specific sub-packages)
+- **Main Class**: `eu.eahub.DiscordBotApp`
+- **Key Features**:
+  - Real-time game server activity monitoring
+  - Automated scoreboard image generation
+  - Event logging (player connections, game sessions)
+  - Channel subscription system
+  - Bot status updates (player count, server IP)
+- **Database**: Manages `discord` schema via Liquibase
+- **Dependencies**: JDA (Discord API), Selenium (scoreboard screenshots), Thymeleaf (templates)
+
+### Build System
+
+The project uses **Maven** with Spring Boot.
+
+- **Parent POM**: Defines common configuration and dependency versions
+- **Module POMs**: Inherit from parent, declare module-specific dependencies
+- **Build order**: `core` → `gameserver` & `bot` (bot and gameserver depend on core)
+
+**Build all modules**:
+```bash
+mvn clean package
+```
+
+**Build specific module** (with dependencies):
+```bash
+mvn clean package -pl gameserver -am  # Build gameserver + core
+mvn clean package -pl bot -am         # Build bot + core
+```
+
+### Database Architecture
+
+The project uses **schema-based database organization**:
+
+- **core**: Shared by gameserver and bot (accounts, personas, games, connections)
+- **social**: Gameserver only (buddy system, messages, feedback)
+- **stats**: Shared by gameserver and bot (game reports, player statistics)
+- **discord**: Bot only (channel subscriptions, status messages, params)
+
+**Migration ownership**:
+- Core/social/stats migrations: `gameserver/src/main/resources/db/changelog/`
+- Discord migrations: `bot/src/main/resources/db/changelog/`
+
+### Deployment
+
+**Docker images** are built via GitHub Actions:
+- `ghcr.io/a-blondel/ea-nation-server/gameserver:latest`
+- `ghcr.io/a-blondel/ea-nation-server/bot:latest`
+
+Each Dockerfile uses multi-stage builds:
+1. **Build stage**: Maven builds the specific module
+2. **Runtime stage**: IBM Semeru JRE with the module's JAR
 
 
 ## Database
 
-To manage the database schema, **liquibase** is used. The main configuration file is
-`db/changelog/db.changelog-master.yaml`.
+To manage the database schema, **Liquibase** is used. Each module has its own changelog:
+- **Gameserver**: `gameserver/src/main/resources/db/changelog/db.changelog-master.yaml` (manages core/social/stats schemas)
+- **Bot**: `bot/src/main/resources/db/changelog/db.changelog-master.yaml` (manages discord schema)
 
 It is recommended to use a **postgres** database.  
 You can install it on your machine or use a docker container (see `2.c Start with Docker` chapter for the docker setup,
@@ -263,25 +431,35 @@ but you can ignore the network part if you run the server without docker).
 
 ### Database Schemas and Tables
 
-The project database is organized into several schemas, each grouping related tables:
+The project database is organized into **four schemas**, each grouping related tables:
 
-- **core**: Contains all generic account and game management tables.
-    - `ACCOUNT`: User accounts
-    - `BLACKLIST`: Banned IPs
-    - `PERSONA`: Player personas (profiles)
-    - `PERSONA_CONNECTION`: Player connection history
-    - `GAME`: Game sessions (generic, not specific to a title)
-    - `GAME_CONNECTION`: Player connections to game sessions
+#### **core** (managed by gameserver, used by gameserver + bot)
+- `ACCOUNT`: User accounts
+- `BLACKLIST`: Banned IPs
+- `USER_SET`: User sessions tracking
+- `USER_SET_MEMBER`: Members in user sessions
+- `PERSONA`: Player personas (profiles)
+- `PERSONA_CONNECTION`: Player connection history
+- `GAME`: Game sessions (generic, not specific to a title)
+- `GAME_CONNECTION`: Player connections to game sessions
 
-- **stats**: Contains tables for game-specific statistics.
-    - `MOHH_GAME_REPORT`: Detailed match/game reports for Medal of Honor Heroes 1 & 2
-    - `MOHH_PERSONA_STATS`: Cumulative player statistics for Medal of Honor Heroes 1 & 2
+#### **stats** (managed by gameserver, used by gameserver + bot)
+- `MOHH_GAME_REPORT`: Detailed match/game reports for Medal of Honor Heroes 1 & 2
+- `MOHH_PERSONA_STATS`: Cumulative player statistics for Medal of Honor Heroes 1 & 2
+- `FIFA_GAME_REPORT`, `FIFA_PERSONA_STATS`: FIFA statistics
+- `NFS_GAME_REPORT`, `NFS_PERSONA_STATS`: Need for Speed statistics
+- `NHL_GAME_REPORT`, `NHL_PERSONA_STATS`: NHL statistics
 
-- **social**: Contains tables for social features and interactions.
-    - `BUDDY`: Friend relationships
-    - `FEEDBACK`: Player feedback
-    - `FEEDBACK_TYPE`: Types of feedback
-    - `MESSAGE`: Private messages between players
+#### **social** (managed by gameserver, used by gameserver only)
+- `BUDDY`: Friend relationships
+- `FEEDBACK`: Player feedback
+- `FEEDBACK_TYPE`: Types of feedback
+- `MESSAGE`: Private messages between players
+
+#### **discord** (managed by bot, used by bot only)
+- `CHANNEL_SUBSCRIPTION`: Discord channel subscriptions
+- `DISCORD_STATUS_MESSAGE`: Status messages posted in Discord
+- `PARAM`: Bot parameters (last fetch time, last known IP)
 
 ![db](https://github.com/user-attachments/assets/2c86280b-c3bf-4990-ac40-66d7aac93b7f)<br/>
 *Database diagram (each schema is represented by a different color)*
